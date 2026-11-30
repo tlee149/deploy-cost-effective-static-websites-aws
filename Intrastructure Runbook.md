@@ -117,7 +117,7 @@ To consolidate the hosting of several static websites into a single AWS infrastr
 ### Step 0 — Pre-checks
 Ensure website is built using `Astro + Tailwind CSS` and saved in a `GitHub` repository.
 
-In the Amazon Console, esnure that the `Sydney` region is selected.
+In the Amazon Console, ensure that the `Sydney` region is selected.
 
 **Expected result:**
 
@@ -151,9 +151,9 @@ Click `Create distribution`. You will then be redirected to the newly created di
 
 TODO: "Skip Custom Domains (For Now): You will see a box for Alternate domain name (CNAME) and Custom SSL certificate. Leave these blank for now. We cannot fill these in until we create your free SSL certificate using AWS Certificate Manager (ACM). We will come back and edit this later."
 
-In the `General` section, under `Default root object - option`, enter `index.html`. Click `Save changes`. You will be redirected to the distribution's page. 
+In the `General` section, under `Default root object - optional`, enter `index.html`. Click `Save changes`. You will be redirected to the distribution's page. 
 
-To tell your S3 bucket to only allow your specific CloudFront distribution to look at its file, take note of the CloudFront distribution's `ARN` (Amazon Resource Name).
+This next part should be applied automatically after pointing CloudFront distribution to the specified S3 bucket, but it is worth double-checking. To tell your S3 bucket to only allow your specific CloudFront distribution to look at its file, take note of the CloudFront distribution's `ARN` (Amazon Resource Name).
 
 Go to the `hsu-static-website-assets` S3 bucket's page. Click on `Permissions` tab. In the `Bucket policy` page, ensure that the `ArnLike` is pointing to your CloudFront distribution's ARN. The JSON bucket policy should look like this:
 ```json
@@ -217,7 +217,7 @@ Scroll down to the `Function associations` section. For `Viewer request`, select
 **Expected result:** The `CloudFront` distribution should now be able to access the S3 bucket and serve the static files to users via CloudFront CDN. If you go to the CloudFront distribution's page and open the link under the `Details` secton called `Distribution domain name` in your browser, you should see an error that states `This XML file does not appear to have any style information associated with it. The document tree is shown below.` and should NOT return a `404 Server Not Found` error. This is expected as there would not be any content in the S3 bucket to serve at this point. Navigating between pages within a website should not throw the error `This XML file does not appear to have any style information associated with it`.
 
 ### Step 3 — Set Up Route 53 and Certificate Manager
-NOTE: Skip this step if you have not purchased a domain name yet and wanted to use the default CloudFront distribution's domain name.
+NOTE: Skip this step if you have not purchased a domain name yet and want to use the default CloudFront distribution's domain name.
 
 You will now need to link your custom domain to CloudFront with HTTPS mainly for trust and security — it avoids "Not Secure" browser warnings, enables features and integrations that require HTTPS, protects data in transit, and gives a small SEO boost. Linking your custom domain involves two AWS services working together: Amazon Route 53 (the internet's phonebook that manages your DNS records) and AWS Certificate Manager or ACM (which provides the free SSL/TLS certificates for HTTPS).
 
@@ -266,7 +266,7 @@ Finally, go back to Route 53 and click on your Hosted zone.
 ```
 
 ### Step 4 — Connect GitHub repository using GitHub Actions
-This step sets up the CI/CD pipeline. Whenever you push updates to GitHub, an automated workflow syncs your build files directly to your Amazon S3 bucket and triggers a cche invalidation in Amazon CloudFront.
+This step sets up the CI/CD pipeline. Whenever you push updates to GitHub, an automated workflow syncs your build files directly to your Amazon S3 bucket and triggers a cache invalidation in Amazon CloudFront.
 
 In the Amazon Console, navigate to the `IAM` service. You will see that the region is `Global`. This is because IAM is a global service. In the left menu, click `Access Management > Identity providers`. Click `Add provider`.
 
@@ -438,6 +438,18 @@ hsu-astro-aws/
 `[repo_name]/apps/hsu/src/pages/index.astro` is the file that gets compiled into `index.html` at the root of your output folder when built.
 
 **Expected result:** If you commit changes to the GitHub repository, under the `Actions` tab in the GitHub repository, you will see that the `Deploy Astro Website to AWS` workflow has started automatically. The status will start off as a yellow circle indicating that the status is `In progress`, then turn into a green circle with a white checkmark once completed. If you navigate to the domain name in a browser (e.g., `d298rvk2bhyrui.cloudfront.net`), you will see the changes you made to the website.
+
+**Troubleshoot:** If you get an error in GitHub Actions like the following:
+```md
+**Sync files to S3**
+Run aws s3 sync ./apps/hsu/dist s3://[S3 BUCKET NAME] --delete
+fatal error: An error occurred (AccessDenied) when calling the ListObjectsV2 operation: User: arn:aws:iam::[ACCOUNT NUMBER]:user/GitHubActionsDeployUser is not authorized to perform: s3:ListBucket on resource: "arn:aws:s3:::[S3 BUCKET NAME]" with an explicit deny in a service control policy: arn:aws:organizations::[ACCOUNT ID]:policy/[ORGANISATION ID]/service_control_policy/[POLICY ID]
+Error: Process completed with exit code 1.
+```
+
+If this happens, it is likely that AWS account is a member account inside an AWS Organisation that has set up a Service Control Policy that is explicitly denying access. If this is the case, contact your organisation's IT to either:
+1. Remove or narrow the `s3:ListBucket` deny,
+2. Add an exception for your account or the GitHubActionsDeployUser principal
 
 ### Step 5 — Build the Contact Form Submission Flow
 
@@ -731,3 +743,21 @@ TODO
 | Version | Date | Author | Change |
 | --- | --- | --- | --- |
 | 1.0 |  |  | Initial template |
+
+
+
+
+
+
+
+
+
+
+### (Optional) Transfer Domain Registration to Route 53
+If you purchased your domain from a third-party registrar (e.g., GoDaddy, Namecheap, Squarespace, etc.), you can transfer the registration to Route 53. This is optional, but it allows you to manage your domain and DNS records all in one place.
+
+To do a full transfer of the domain registration entirely to AWS Route 53 so that Route 53 becomes the registrar, you will need to do the following (we will use `Squarespace` as the example):
+1. **Unlock the domain at `Squarespace`** — Log into `Squarespace` Domains, find your domain (e.g., `hsu-imb.org`), and disable the "Transfer Lock". Also make sure WHOIS privacy is temporarily disabled (some registrars require this).
+2. **Get the Authorization (EPP) code from Squarespace (by Requesting a Transfer Code)** — this is a code (e.g., `Ab1!Cd2@Ef3#`) that proves you own the domain.
+3. **Initiate the transfer in Route 53** — Go to Route 53 → Registered Domains → Transfer Domain , enter hsu-imb.org, and paste the auth code when prompted.
+4. **Approve the transfer** — You'll receive a confirmation email. The transfer typically takes 5–7 days. Route 53 will automatically create a hosted zone for you.
